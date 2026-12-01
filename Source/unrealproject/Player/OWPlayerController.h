@@ -37,6 +37,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UI")
 	bool IsMenuOpen() const;
 
+	/** Console hook (type "SkipMenu") to close the title screen, e.g. for automated tests. */
+	UFUNCTION(Exec, Category = "UI")
+	void SkipMenu();
+
 protected:
 	enum class EScreen : uint8
 	{

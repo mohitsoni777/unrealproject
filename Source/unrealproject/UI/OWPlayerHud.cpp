@@ -6,9 +6,11 @@
 #include "Interaction/OWInteractionComponent.h"
 #include "UI/OWUIStyle.h"
 #include "UI/SOWMinimap.h"
+#include "Vehicles/OWVehicle.h"
 #include "World/OWCityBlockGenerator.h"
 
 #include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
@@ -187,12 +189,35 @@ TOptional<float> SOWPlayerHud::GetStaminaFraction() const
 
 FText SOWPlayerHud::GetSpeedText() const
 {
-	const AOWCharacter* Player = Character.Get();
-	if (!Player)
+	// Speed follows whatever the player is controlling: on foot or behind the wheel.
+	float SpeedKmh = -1.f;
+
+	if (const UWorld* WorldPtr = World.Get())
 	{
-		return FText::GetEmpty();
+		if (const APlayerController* PC = UGameplayStatics::GetPlayerController(WorldPtr, 0))
+		{
+			if (const AOWVehicle* Car = Cast<AOWVehicle>(PC->GetPawn()))
+			{
+				SpeedKmh = Car->GetSpeedKmh();
+			}
+			else if (const AOWCharacter* Walker = Cast<AOWCharacter>(PC->GetPawn()))
+			{
+				SpeedKmh = Walker->GetSpeedKmh();
+			}
+		}
 	}
-	return FText::Format(LOCTEXT("SpeedValue", "{0} km/h"), FText::AsNumber(FMath::RoundToInt(Player->GetSpeedKmh())));
+
+	if (SpeedKmh < 0.f)
+	{
+		const AOWCharacter* Player = Character.Get();
+		if (!Player)
+		{
+			return FText::GetEmpty();
+		}
+		SpeedKmh = Player->GetSpeedKmh();
+	}
+
+	return FText::Format(LOCTEXT("SpeedValue", "{0} km/h"), FText::AsNumber(FMath::RoundToInt(SpeedKmh)));
 }
 
 FText SOWPlayerHud::GetPromptText() const

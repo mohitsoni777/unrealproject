@@ -1,6 +1,7 @@
 #include "Player/OWPlayerController.h"
 
 #include "Character/OWCharacter.h"
+#include "Vehicles/OWVehicle.h"
 #include "UI/OWPlayerHud.h"
 #include "UI/OWUISettings.h"
 #include "UI/SOWMenus.h"
@@ -195,9 +196,20 @@ void AOWPlayerController::OnMove(const FInputActionValue& Value)
 	{
 		return;
 	}
+
+	const FVector2D Axis = Value.Get<FVector2D>();
+
+	// Driving: forward/back is throttle/brake, left/right is steering.
+	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	{
+		Car->ApplySteering(Axis.X);
+		Car->ApplyThrottle(Axis.Y);
+		return;
+	}
+
 	if (AOWCharacter* Player = GetOWCharacter())
 	{
-		Player->ApplyMove(Value.Get<FVector2D>());
+		Player->ApplyMove(Axis);
 	}
 }
 
@@ -215,17 +227,29 @@ void AOWPlayerController::OnLook(const FInputActionValue& Value)
 
 void AOWPlayerController::OnJumpStarted(const FInputActionValue& Value)
 {
-	if (!IsMenuOpen())
+	if (IsMenuOpen())
 	{
-		if (AOWCharacter* Player = GetOWCharacter())
-		{
-			Player->StartJump();
-		}
+		return;
+	}
+	// In a car the same key is the handbrake.
+	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	{
+		Car->SetHandbrake(true);
+		return;
+	}
+	if (AOWCharacter* Player = GetOWCharacter())
+	{
+		Player->StartJump();
 	}
 }
 
 void AOWPlayerController::OnJumpCompleted(const FInputActionValue& Value)
 {
+	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	{
+		Car->SetHandbrake(false);
+		return;
+	}
 	if (AOWCharacter* Player = GetOWCharacter())
 	{
 		Player->StopJump();
@@ -264,12 +288,19 @@ void AOWPlayerController::OnCrouchStarted(const FInputActionValue& Value)
 
 void AOWPlayerController::OnInteractStarted(const FInputActionValue& Value)
 {
-	if (!IsMenuOpen())
+	if (IsMenuOpen())
 	{
-		if (AOWCharacter* Player = GetOWCharacter())
-		{
-			Player->Interact();
-		}
+		return;
+	}
+	// E in a car climbs out.
+	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	{
+		Car->ExitVehicle();
+		return;
+	}
+	if (AOWCharacter* Player = GetOWCharacter())
+	{
+		Player->Interact();
 	}
 }
 
@@ -298,6 +329,14 @@ void AOWPlayerController::OnPauseStarted(const FInputActionValue& Value)
 bool AOWPlayerController::IsMenuOpen() const
 {
 	return CurrentScreen != EScreen::Game;
+}
+
+void AOWPlayerController::SkipMenu()
+{
+	if (CurrentScreen != EScreen::Game)
+	{
+		ShowScreen(EScreen::Game);
+	}
 }
 
 void AOWPlayerController::ShowScreen(EScreen Screen, bool bFromMainMenu)

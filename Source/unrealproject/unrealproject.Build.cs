@@ -14,7 +14,9 @@ public class unrealproject : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"ChaosVehicles",
+			"PhysicsCore"
 		});
 
 		// Subfolders (Character/, Core/, UI/, ...) are included as "Character/OWCharacter.h".

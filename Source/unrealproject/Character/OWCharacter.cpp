@@ -2,6 +2,7 @@
 
 #include "Character/OWVitalsComponent.h"
 #include "Interaction/OWInteractionComponent.h"
+#include "Vehicles/OWVehicle.h"
 
 #include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "EngineUtils.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -151,9 +153,38 @@ void AOWCharacter::ToggleCrouch()
 
 void AOWCharacter::Interact()
 {
-	if (Interaction)
+	// Prefer whatever the player is looking at.
+	if (Interaction && Interaction->TryInteract(this))
 	{
-		Interaction->TryInteract(this);
+		return;
+	}
+
+	// Fallback for vehicles: "press E near the car" is far more forgiving than a
+	// pixel-perfect trace, and a car is big enough that proximity reads as intent.
+	if (UWorld* World = GetWorld())
+	{
+		AOWVehicle* Nearest = nullptr;
+		float BestDistSq = FMath::Square(420.f);
+
+		for (TActorIterator<AOWVehicle> It(World); It; ++It)
+		{
+			AOWVehicle* Candidate = *It;
+			if (!Candidate || Candidate->IsOccupied())
+			{
+				continue;
+			}
+			const float DistSq = FVector::DistSquared2D(GetActorLocation(), Candidate->GetActorLocation());
+			if (DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				Nearest = Candidate;
+			}
+		}
+
+		if (Nearest)
+		{
+			IOWInteractable::Execute_Interact(Nearest, this);
+		}
 	}
 }
 
