@@ -12,7 +12,7 @@
 
 AOWVehicle::AOWVehicle()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
 	VehicleMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("VehicleMesh"));
 	SetRootComponent(VehicleMesh);
@@ -199,6 +199,66 @@ void AOWVehicle::ConfigureEngine()
 	VehicleMovement->SetHandbrakeInput(false);
 }
 
+
+void AOWVehicle::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!VehicleMesh || !VehicleMesh->IsSimulatingPhysics())
+	{
+		return;
+	}
+
+	// Chaos drives the car when its engine turns; otherwise this fallback keeps the
+	// car controllable. It steers velocities rather than applying forces, which is
+	// stable at any frame rate (force-based control launched the car at 300 m/s).
+	bUsingFallbackDrive = !VehicleMovement || VehicleMovement->GetEngineRotationSpeed() < 1.f;
+	if (!bUsingFallbackDrive)
+	{
+		return;
+	}
+
+	const FVector Forward = GetActorRotation().Vector().GetSafeNormal2D();
+	const FVector Right = GetActorRightVector().GetSafeNormal2D();
+	const FVector Velocity = VehicleMesh->GetPhysicsLinearVelocity();
+
+	float ForwardSpeed = FVector::DotProduct(Velocity, Forward);
+	float SideSpeed = FVector::DotProduct(Velocity, Right);
+
+	const float MaxSpeed = 2200.f;   // ~79 km/h forward
+	const float MaxReverse = 900.f;
+
+	if (FMath::Abs(ThrottleInput) > KINDA_SMALL_NUMBER)
+	{
+		const float Target = ThrottleInput > 0.f ? MaxSpeed : -MaxReverse;
+		ForwardSpeed = FMath::FInterpConstantTo(ForwardSpeed, Target, DeltaSeconds, 1100.f);
+	}
+	else
+	{
+		// Coast down when the throttle is released.
+		ForwardSpeed = FMath::FInterpConstantTo(ForwardSpeed, 0.f, DeltaSeconds, 1300.f);
+	}
+
+	// Kill sideways sliding so it drives like a car rather than a puck.
+	SideSpeed = FMath::FInterpConstantTo(SideSpeed, 0.f, DeltaSeconds, 2600.f);
+
+	FVector NewVelocity = Forward * ForwardSpeed + Right * SideSpeed;
+	NewVelocity.Z = Velocity.Z;
+	VehicleMesh->SetPhysicsLinearVelocity(NewVelocity);
+
+	// Yaw only: replacing the angular velocity also stops it tumbling.
+	if (FMath::Abs(ForwardSpeed) > 60.f && FMath::Abs(SteerInput) > KINDA_SMALL_NUMBER)
+	{
+		const float SpeedFactor = FMath::Clamp(FMath::Abs(ForwardSpeed) / 800.f, 0.25f, 1.f);
+		const float YawRate = SteerInput * SpeedFactor * 2.0f * FMath::Sign(ForwardSpeed);
+		VehicleMesh->SetPhysicsAngularVelocityInRadians(FVector(0.f, 0.f, YawRate));
+	}
+	else
+	{
+		VehicleMesh->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+	}
+}
+
 // ---------------------------------------------------------------- interaction
 
 FText AOWVehicle::GetInteractionPrompt_Implementation()
@@ -268,6 +328,7 @@ void AOWVehicle::ExitVehicle()
 
 void AOWVehicle::ApplyThrottle(float Value)
 {
+	ThrottleInput = FMath::Clamp(Value, -1.f, 1.f);
 	if (!VehicleMovement)
 	{
 		return;
@@ -286,6 +347,7 @@ void AOWVehicle::ApplyThrottle(float Value)
 
 void AOWVehicle::ApplySteering(float Value)
 {
+	SteerInput = FMath::Clamp(Value, -1.f, 1.f);
 	if (VehicleMovement)
 	{
 		VehicleMovement->SetSteeringInput(Value);

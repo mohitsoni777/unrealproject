@@ -47,6 +47,7 @@ public:
 	AOWVehicle();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual UPawnMovementComponent* GetMovementComponent() const override;
 
 	// ---- IOWInteractable ----
@@ -92,4 +93,11 @@ protected:
 
 	FTimerHandle BuildTimer;
 	int32 BuildAttempts = 0;
+
+	/** Last control inputs, used by the fallback drive when Chaos produces no RPM. */
+	float ThrottleInput = 0.f;
+	float SteerInput = 0.f;
+
+	/** True while Chaos is not driving the car, so the fallback applies forces. */
+	bool bUsingFallbackDrive = true;
 };
