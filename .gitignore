@@ -1,0 +1,18 @@
+# Unreal Engine generated — never commit
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+DerivedDataCache/
+
+# Third-party / regenerable:
+#  - Plugins/ is installed by the AI Game Dev app; our 4 compatibility patches
+#    are preserved in docs/patches/plugin/ (see RESTORE.md)
+#  - Content/ is binary art, backed up in the ZIP archive instead of git
+Plugins/
+Content/
+
+# Unreal-MCP local secrets — never commit
+.env

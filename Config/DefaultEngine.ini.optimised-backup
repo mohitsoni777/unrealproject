@@ -1,0 +1,43 @@
+[/Script/EngineSettings.GameMapsSettings]
+GameDefaultMap=/Engine/Maps/Templates/OpenWorld
+
+[/Script/Engine.RendererSettings]
+; Mesh distance fields are only needed by Lumen / DF ambient occlusion / DF shadows,
+; all of which are off here. Generating them stalls this CPU and costs memory.
+r.GenerateMeshDistanceFields=False
+; Scalability baseline for a 4 GB mobile-class AMD GPU (Radeon Pro 5500M).
+; Lumen, Virtual Shadow Maps and Nanite are the three settings that decide whether
+; this machine can hold a frame budget at all; all three are off by default and can
+; be re-enabled per quality preset later.
+r.DynamicGlobalIlluminationMethod=0
+r.ReflectionMethod=1
+r.Shadow.Virtual.Enable=0
+r.Nanite=False
+; TSR caused a hard Metal GPU-timeout crash on this AMD GPU (the "GPU Timeout
+; Error" in the 5.4 first launch). TAA is the equivalent-quality fallback.
+r.AntiAliasingMethod=2
+r.DefaultFeature.AutoExposure=True
+r.DefaultFeature.MotionBlur=False
+r.DefaultFeature.AmbientOcclusion=True
+r.DefaultFeature.Bloom=True
+r.SkinCache.CompileShaders=False
+r.RayTracing=False
+r.VolumetricFog=0
+
+[/Script/Engine.CollisionProfile]
++Profiles=(Name="WaterBodyCollision",CollisionEnabled=QueryOnly,bCanModify=False,ObjectTypeName="",CustomResponses=((Channel="WorldDynamic",Response=ECR_Overlap),(Channel="Pawn",Response=ECR_Overlap),(Channel="Visibility",Response=ECR_Ignore),(Channel="Camera",Response=ECR_Ignore),(Channel="PhysicsBody",Response=ECR_Overlap),(Channel="Vehicle",Response=ECR_Overlap),(Channel="Destructible",Response=ECR_Overlap)),HelpMessage="Default Water Collision Profile (Created by Water Plugin)")
+
+[/Script/AndroidFileServerEditor.AndroidFileServerRuntimeSettings]
+bEnablePlugin=True
+bAllowNetworkConnection=True
+SecurityToken=103023CBC94FA1D40AE5A98D8AA49A3B
+bIncludeInShipping=False
+bAllowExternalStartInShipping=False
+bCompileAFSProject=False
+bUseCompression=False
+bLogFiles=False
+bReportStats=False
+ConnectionType=USBOnly
+bUseManualIPAddress=False
+ManualIPAddress=
+

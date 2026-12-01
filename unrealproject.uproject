@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.4",
+	"Category": "",
+	"Description": "",
+	"Modules": [
+		{
+			"Name": "unrealproject",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}
