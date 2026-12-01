@@ -1,24 +1,45 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "WheeledVehiclePawn.h"
+#include "GameFramework/Pawn.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "Interaction/OWInteractable.h"
 #include "OWVehicle.generated.h"
 
 class UCameraComponent;
 class USpringArmComponent;
-class UChaosWheeledVehicleMovementComponent;
+class USkeletalMeshComponent;
+
+/**
+ * Chaos movement component with the vehicle build exposed.
+ *
+ * UChaosWheeledVehicleMovementComponent::CreateVehicle/CreateWheels are protected
+ * and only run once, during physics-state creation - before an asynchronously
+ * loaded skeletal mesh exists. That left the car as a wheel-less body that slid
+ * when touched and could not drive. A derived class may call them again.
+ */
+UCLASS()
+class UNREALPROJECT_API UOWVehicleMovement : public UChaosWheeledVehicleMovementComponent
+{
+	GENERATED_BODY()
+
+public:
+	/** Rebuilds the Chaos vehicle and its wheel objects from the current wheel setups. */
+	void RebuildVehicle()
+	{
+		CreateVehicle();
+	}
+};
 
 /**
  * Drivable Chaos vehicle.
  *
- * The player looks at it, presses E, and possesses it; pressing E again climbs out
- * and control returns to the character. Wheels are configured in code from the
- * car's own bone names (Phys_Wheel_FL and friends), so no Blueprint setup is
- * needed and the vehicle works straight from a level placement.
+ * Owns its own skeletal mesh and movement component (rather than inheriting
+ * AWheeledVehiclePawn) so the Chaos vehicle can be rebuilt once the mesh is ready.
+ * Press E near it to drive, E again to get out.
  */
 UCLASS()
-class UNREALPROJECT_API AOWVehicle : public AWheeledVehiclePawn, public IOWInteractable
+class UNREALPROJECT_API AOWVehicle : public APawn, public IOWInteractable
 {
 	GENERATED_BODY()
 
@@ -26,13 +47,13 @@ public:
 	AOWVehicle();
 
 	virtual void BeginPlay() override;
+	virtual UPawnMovementComponent* GetMovementComponent() const override;
 
 	// ---- IOWInteractable ----
 	virtual FText GetInteractionPrompt_Implementation() override;
 	virtual bool CanInteract_Implementation(AActor* Interactor) override;
 	virtual void Interact_Implementation(AActor* Interactor) override;
 
-	/** Called by the controller when the player is driving. */
 	void ApplyThrottle(float Value);
 	void ApplySteering(float Value);
 	void SetHandbrake(bool bPressed);
@@ -43,8 +64,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Vehicle")
 	bool IsOccupied() const { return Driver.IsValid(); }
 
-	/** Puts the driver back on their feet beside the car. */
 	void ExitVehicle();
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	TObjectPtr<USkeletalMeshComponent> VehicleMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Vehicle")
+	TObjectPtr<UOWVehicleMovement> VehicleMovement;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -53,18 +79,17 @@ public:
 	TObjectPtr<UCameraComponent> ChaseCamera;
 
 protected:
-	/** Wheel bones are registered in the constructor, before physics initialises. */
 	void ConfigureWheelSetups();
-	bool ConfigureWheels();
 	void ConfigureEngine();
-	void TryConfigureWheels();
-
-	FTimerHandle WheelInitTimer;
+	void TryBuildVehicle();
+	void ApplyWheelBehaviour();
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> Driver;
 
-	/** Where the driver is dropped when leaving. */
 	UPROPERTY(EditAnywhere, Category = "Vehicle")
 	float ExitOffset = 260.f;
+
+	FTimerHandle BuildTimer;
+	int32 BuildAttempts = 0;
 };
