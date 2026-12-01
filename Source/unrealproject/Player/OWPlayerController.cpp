@@ -6,6 +6,7 @@
 #include "UI/OWUISettings.h"
 #include "UI/SOWMenus.h"
 
+#include "ChaosWheeledVehicleMovementComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputSubsystemInterface.h"
@@ -18,6 +19,7 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Widgets/SWidget.h"
@@ -190,6 +192,78 @@ AOWCharacter* AOWPlayerController::GetOWCharacter() const
 	return Cast<AOWCharacter>(GetPawn());
 }
 
+UChaosWheeledVehicleMovementComponent* AOWPlayerController::GetVehicleMovement(APawn* Pawn)
+{
+	return Pawn ? Pawn->FindComponentByClass<UChaosWheeledVehicleMovementComponent>() : nullptr;
+}
+
+bool AOWPlayerController::TryEnterNearbyVehicle()
+{
+	AOWCharacter* Character = GetOWCharacter();
+	if (!Character || !GetWorld())
+	{
+		return false;
+	}
+
+	APawn* Nearest = nullptr;
+	float BestDistSq = FMath::Square(450.f);
+	int32 VehiclePawnsSeen = 0;
+
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		APawn* Candidate = *It;
+		if (!Candidate || Candidate == Character)
+		{
+			continue;
+		}
+		if (!GetVehicleMovement(Candidate))
+		{
+			continue;
+		}
+		++VehiclePawnsSeen;
+		const float DistSq = FVector::DistSquared2D(Character->GetActorLocation(), Candidate->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Nearest = Candidate;
+		}
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("[OWVehicle] enter attempt: vehicle pawns seen=%d nearest=%s"),
+		VehiclePawnsSeen, Nearest ? *Nearest->GetClass()->GetName() : TEXT("none"));
+
+	if (!Nearest)
+	{
+		return false;
+	}
+
+	StoredDriver = Character;
+	Character->SetActorHiddenInGame(true);
+	Character->SetActorEnableCollision(false);
+	Possess(Nearest);
+	SetControlRotation(Nearest->GetActorRotation());
+	UE_LOG(LogTemp, Display, TEXT("[OWVehicle] entered %s"), *Nearest->GetClass()->GetName());
+	return true;
+}
+
+void AOWPlayerController::ExitCurrentVehicle()
+{
+	AOWCharacter* Character = StoredDriver.Get();
+	APawn* Vehicle = GetPawn();
+	StoredDriver.Reset();
+
+	if (Character && Vehicle)
+	{
+		Character->SetActorHiddenInGame(false);
+		Character->SetActorEnableCollision(true);
+		Character->SetActorLocation(
+			Vehicle->GetActorLocation() + Vehicle->GetActorRightVector() * 280.f + FVector(0.f, 0.f, 120.f),
+			false, nullptr, ETeleportType::TeleportPhysics);
+		Possess(Character);
+		UE_LOG(LogTemp, Display, TEXT("[OWVehicle] exited"));
+	}
+}
+
 void AOWPlayerController::OnMove(const FInputActionValue& Value)
 {
 	if (IsMenuOpen())
@@ -200,10 +274,19 @@ void AOWPlayerController::OnMove(const FInputActionValue& Value)
 	const FVector2D Axis = Value.Get<FVector2D>();
 
 	// Driving: forward/back is throttle/brake, left/right is steering.
-	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	if (UChaosWheeledVehicleMovementComponent* Car = GetVehicleMovement(GetPawn()))
 	{
-		Car->ApplySteering(Axis.X);
-		Car->ApplyThrottle(Axis.Y);
+		Car->SetSteeringInput(Axis.X);
+		if (Axis.Y >= 0.f)
+		{
+			Car->SetThrottleInput(Axis.Y);
+			Car->SetBrakeInput(0.f);
+		}
+		else
+		{
+			Car->SetThrottleInput(0.f);
+			Car->SetBrakeInput(-Axis.Y);
+		}
 		return;
 	}
 
@@ -232,9 +315,9 @@ void AOWPlayerController::OnJumpStarted(const FInputActionValue& Value)
 		return;
 	}
 	// In a car the same key is the handbrake.
-	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	if (UChaosWheeledVehicleMovementComponent* Car = GetVehicleMovement(GetPawn()))
 	{
-		Car->SetHandbrake(true);
+		Car->SetHandbrakeInput(true);
 		return;
 	}
 	if (AOWCharacter* Player = GetOWCharacter())
@@ -245,9 +328,9 @@ void AOWPlayerController::OnJumpStarted(const FInputActionValue& Value)
 
 void AOWPlayerController::OnJumpCompleted(const FInputActionValue& Value)
 {
-	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	if (UChaosWheeledVehicleMovementComponent* Car = GetVehicleMovement(GetPawn()))
 	{
-		Car->SetHandbrake(false);
+		Car->SetHandbrakeInput(false);
 		return;
 	}
 	if (AOWCharacter* Player = GetOWCharacter())
@@ -292,10 +375,14 @@ void AOWPlayerController::OnInteractStarted(const FInputActionValue& Value)
 	{
 		return;
 	}
-	// E in a car climbs out.
-	if (AOWVehicle* Car = Cast<AOWVehicle>(GetPawn()))
+	// E in a car climbs out; on foot near a car, climb in.
+	if (Cast<AOWCharacter>(GetPawn()) == nullptr && GetVehicleMovement(GetPawn()))
 	{
-		Car->ExitVehicle();
+		ExitCurrentVehicle();
+		return;
+	}
+	if (TryEnterNearbyVehicle())
+	{
 		return;
 	}
 	if (AOWCharacter* Player = GetOWCharacter())

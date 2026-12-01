@@ -65,6 +65,11 @@ protected:
 
 	AOWCharacter* GetOWCharacter() const;
 
+	/** Any pawn driven by a Chaos vehicle component (ours or Epic's Blueprint). */
+	static class UChaosWheeledVehicleMovementComponent* GetVehicleMovement(APawn* Pawn);
+	bool TryEnterNearbyVehicle();
+	void ExitCurrentVehicle();
+
 	// ---- screens ----
 	void ShowScreen(EScreen Screen, bool bFromMainMenu = false);
 	void HideScreens();
@@ -84,5 +89,8 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> PauseAction;
 
 	TSharedPtr<SOWPlayerHud> Hud;
+
+	/** The character waiting on foot while the player drives. */
+	TWeakObjectPtr<AOWCharacter> StoredDriver;
 	TSharedPtr<SWidget> CurrentScreenWidget;
 };
